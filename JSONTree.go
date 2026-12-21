@@ -1,7 +1,5 @@
 package JSON_parser
 
-import "fmt"
-
 type Kind uint8
 
 const (
@@ -24,20 +22,18 @@ type JSONNode struct {
 	rightSibling *JSONNode
 }
 
-func (j *JSONNode) checkEmpty() error {
-	if j == nil {
-		return fmt.Errorf("error: the tree is empty")
-	}
-
-	return nil
+type emptyErr struct {
 }
 
-func (j *JSONNode) checkKind(kind Kind) error {
-	if j.kind != kind {
-		return fmt.Errorf("error: incompatible kind")
-	}
+func (e emptyErr) Error() string {
+	return "error: the tree is empty"
+}
 
-	return nil
+type incompatibleKindErr struct {
+}
+
+func (e incompatibleKindErr) Error() string {
+	return "error: incompatible kind"
 }
 
 func (j *JSONNode) GetChild() *JSONNode {
@@ -65,65 +61,57 @@ func (j *JSONNode) GetSiblings() []*JSONNode {
 }
 
 func (j *JSONNode) GetKind() (Kind, error) {
-	if err := j.checkEmpty(); err != nil {
-		return invalid, err
+	if j == nil {
+		return invalid, emptyErr{}
 	}
 
 	return j.kind, nil
 }
 
 func (j *JSONNode) GetKey() (string, error) {
-	if err := j.checkEmpty(); err != nil {
-		return "", err
+	if j == nil {
+		return "", emptyErr{}
 	}
 
 	return j.key, nil
 }
 
-func (j *JSONNode) GetNumber() (float64, error) {
-	if err := j.checkEmpty(); err != nil {
-		return 0, err
+func (j *JSONNode) GetContent[T any]() (T, error) {
+	if j == nil {
+		var zero T
+		return zero, emptyErr{}
 	}
 
-	if err := j.checkKind(number); err != nil {
-		return 0, err
+	var t T
+
+	switch _ := any(t).(type) {
+	case float64:
+		if j.kind != number {
+			return t, incompatibleKindErr{}
+		}
+
+		t = any(j.num)
+	case bool:
+		if j.kind != boolean {
+			return t, incompatibleKindErr{}
+		}
+
+		t = any(j.boolean)
+	case []any:
+		if j.kind != array {
+			return t, incompatibleKindErr{}
+		}
+
+		t = any(j.array)
+	case string:
+		if j.kind != str {
+			return t, incompatibleKindErr{}
+		}
+
+		t = any(j.str)
+	default:
+		return t, incompatibleKindErr{}
 	}
 
-	return j.num, nil
-}
-
-func (j *JSONNode) GetString() (string, error) {
-	if err := j.checkEmpty(); err != nil {
-		return "", err
-	}
-
-	if err := j.checkKind(str); err != nil {
-		return "", err
-	}
-
-	return j.str, nil
-}
-
-func (j *JSONNode) GetBoolean() (bool, error) {
-	if err := j.checkEmpty(); err != nil {
-		return false, err
-	}
-
-	if err := j.checkKind(boolean); err != nil {
-		return false, err
-	}
-
-	return j.boolean, nil
-}
-
-func (j *JSONNode) GetArray() ([]any, error) {
-	if err := j.checkEmpty(); err != nil {
-		return nil, err
-	}
-
-	if err := j.checkKind(array); err != nil {
-		return nil, err
-	}
-
-	return j.array, nil
+	return t, nil
 }
