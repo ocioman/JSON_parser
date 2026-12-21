@@ -55,6 +55,7 @@ func (j *JSONNode) GetSiblings() []*JSONNode {
 
 	for it != nil {
 		siblings = append(siblings, it)
+		it = it.rightSibling
 	}
 
 	return siblings
