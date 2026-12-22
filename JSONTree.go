@@ -36,9 +36,60 @@ func (e incompatibleKindErr) Error() string {
 	return "error: incompatible kind"
 }
 
+func NewJSONNode[T any](content T, key string) (*JSONNode, error) {
+	node := &JSONNode{key: key}
+
+	switch v := any(content).(type) {
+	case float64:
+		node.num = v
+		node.kind = number
+	case bool:
+		node.boolean = v
+		node.kind = boolean
+	case []any:
+		node.array = v
+		node.kind = array
+	case string:
+		node.str = v
+		node.kind = str
+	default:
+		return nil, incompatibleKindErr{}
+	}
+
+	return node, nil
+}
+
+func (j *JSONNode) SetLeftChild(node *JSONNode) error {
+	if j == nil {
+		return emptyErr{}
+	}
+
+	j.leftChild = node
+
+	return nil
+}
+
+func (j *JSONNode) SetRightSibling(node *JSONNode) error {
+	if j == nil {
+		return emptyErr{}
+	}
+
+	j.rightSibling = node
+
+	return nil
+}
+
 func (j *JSONNode) GetChild() *JSONNode {
 	if j != nil {
 		return j.leftChild
+	}
+
+	return nil
+}
+
+func (j *JSONNode) GetRightSibling() *JSONNode {
+	if j != nil {
+		return j.rightSibling
 	}
 
 	return nil
@@ -78,41 +129,28 @@ func (j *JSONNode) GetKey() (string, error) {
 }
 
 func (j *JSONNode) GetContent[T any]() (T, error) {
+	var zero T
 	if j == nil {
-		var zero T
 		return zero, emptyErr{}
 	}
 
-	var t T
-
-	switch _ := any(t).(type) {
-	case float64:
-		if j.kind != number {
-			return t, incompatibleKindErr{}
-		}
-
-		t = any(j.num)
-	case bool:
-		if j.kind != boolean {
-			return t, incompatibleKindErr{}
-		}
-
-		t = any(j.boolean)
-	case []any:
-		if j.kind != array {
-			return t, incompatibleKindErr{}
-		}
-
-		t = any(j.array)
-	case string:
-		if j.kind != str {
-			return t, incompatibleKindErr{}
-		}
-
-		t = any(j.str)
+	var content any
+	switch j.kind {
+	case number:
+		content = j.num
+	case boolean:
+		content = j.boolean
+	case array:
+		content = j.array
+	case str:
+		content = j.str
 	default:
-		return t, incompatibleKindErr{}
+		return zero, incompatibleKindErr{}
 	}
 
-	return t, nil
+	value, ok := content.(T)
+	if !ok {
+		return zero, incompatibleKindErr{}
+	}
+	return value, nil
 }
