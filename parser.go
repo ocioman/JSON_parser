@@ -32,7 +32,6 @@ func checkChar(wanted rune, obtained byte) error {
 
 func readKey(r *bufio.Reader) (string, error) {
 	next, err := r.ReadByte()
-	var prev byte
 
 	if err != nil {
 		return "", err
@@ -56,19 +55,8 @@ func readKey(r *bufio.Reader) (string, error) {
 
 	next = ' '
 
-	for {
-		if next == '"' {
-			if prev == '\\' {
-				key = key[0 : len(key)-1]
-				key = append(key, '"')
-			} else {
-				break
-			}
-		} else {
-			key = append(key, rune(next))
-		}
-
-		prev = next
+	for next != '"' {
+		key = append(key, rune(next))
 
 		next, err = r.ReadByte()
 
@@ -117,7 +105,7 @@ func parseNumber(r *bufio.Reader) (float64, error) {
 
 	for {
 		if c, err := r.Peek(1); err == nil {
-			if c[0] == ',' || c[0] == '}' || c[0] == '\n' || c[0] == '\r' || c[0] == '\t' || c[0] == ' ' {
+			if c[0] == ',' || c[0] == '}' || c[0] == '\n' || c[0] == '\r' || c[0] == '\t' || c[0] == ' ' || c[0] == ']' {
 				break
 			}
 		} else {
@@ -144,7 +132,6 @@ func parseNumber(r *bufio.Reader) (float64, error) {
 
 func parseString(r *bufio.Reader) (string, error) {
 	var str []rune
-	var prev byte
 
 	next, err := r.ReadByte()
 
@@ -164,19 +151,8 @@ func parseString(r *bufio.Reader) (string, error) {
 		return "", err
 	}
 
-	for {
-		if next == '"' {
-			if prev == '\\' {
-				str = str[0 : len(str)-1]
-				str = append(str, '"')
-			} else {
-				break
-			}
-		} else {
-			str = append(str, rune(next))
-		}
-
-		prev = next
+	for next != '"' {
+		str = append(str, rune(next))
 
 		next, err = r.ReadByte()
 
@@ -195,7 +171,7 @@ func parseBool(r *bufio.Reader) (bool, error) {
 
 	for {
 		if c, err := r.Peek(1); err == nil {
-			if c[0] == ',' || c[0] == '}' || c[0] == '\n' || c[0] == '\r' || c[0] == '\t' || c[0] == ' ' {
+			if c[0] == ',' || c[0] == '}' || c[0] == '\n' || c[0] == '\r' || c[0] == '\t' || c[0] == ' ' || c[0] == ']' {
 				break
 			}
 		} else {
@@ -326,6 +302,16 @@ func ParseObject(root *JSONNode, r *bufio.Reader) error {
 			}
 
 			root.boolean = boolean
+		case array:
+			arr, err := ParseArray(r)
+
+			if err != nil {
+				return err
+			}
+
+			root.array = arr
+		default:
+
 		}
 
 		err = skipJSONWhitespace(r)
@@ -373,4 +359,133 @@ func ParseObject(root *JSONNode, r *bufio.Reader) error {
 	root.rightSibling = nil
 
 	return nil
+}
+
+func ParseArray(r *bufio.Reader) ([]any, error) {
+	var next byte
+	var err error
+	var c []byte
+	var arr []any
+	var k Kind
+
+	err = skipJSONWhitespace(r)
+
+	if err != nil {
+		return nil, err
+	}
+
+	if next, err = r.ReadByte(); err == nil {
+		err = checkChar('[', next)
+
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		return nil, err
+	}
+
+	err = skipJSONWhitespace(r)
+
+	if err != nil {
+		return nil, err
+	}
+
+	for {
+		if c, err = r.Peek(1); err == nil {
+			if c[0] == ']' {
+				break
+			}
+		} else {
+			return nil, err
+		}
+
+		k, err = checkKind(r)
+
+		if err != nil {
+			return nil, err
+		}
+
+		switch k {
+		case number:
+			num, err := parseNumber(r)
+
+			if err != nil {
+				return nil, err
+			}
+
+			arr = append(arr, num)
+		case boolean:
+			boolean, err := parseBool(r)
+
+			if err != nil {
+				return nil, err
+			}
+
+			arr = append(arr, boolean)
+		case str:
+			str, err := parseString(r)
+
+			if err != nil {
+				return nil, err
+			}
+
+			arr = append(arr, str)
+		case object:
+			root := &JSONNode{
+				kind: object,
+			}
+
+			err := ParseObject(root, r)
+
+			if err != nil {
+				return nil, err
+			}
+
+			arr = append(arr, root)
+		case array:
+			array, err := ParseArray(r)
+
+			if err != nil {
+				return nil, err
+			}
+
+			arr = append(arr, array)
+		default:
+
+		}
+
+		err = skipJSONWhitespace(r)
+
+		if err != nil {
+			return nil, err
+		}
+
+		if c, err = r.Peek(1); err == nil {
+			if c[0] != ']' {
+				err = checkChar(',', c[0])
+
+				if err != nil {
+					return nil, err
+				}
+
+				next, err = r.ReadByte()
+
+				if err != nil {
+					return nil, err
+				}
+			}
+		} else {
+			return nil, err
+		}
+
+		err = skipJSONWhitespace(r)
+
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	next, err = r.ReadByte()
+
+	return arr, err
 }
