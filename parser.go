@@ -30,6 +30,52 @@ func checkChar(wanted rune, obtained byte) error {
 	return nil
 }
 
+func handleEscaping(next byte, str *[]rune, r *bufio.Reader) error {
+	var toEscape byte
+	var err error
+
+	for next != '"' {
+		if next == '\\' {
+			toEscape, err = r.ReadByte()
+
+			if err != nil {
+				return err
+			}
+
+			switch toEscape {
+			case 'n':
+				*str = append(*str, '\n')
+			case '"':
+				*str = append(*str, '"')
+			case 't':
+				*str = append(*str, '\t')
+			case '\\':
+				*str = append(*str, '\\')
+			case '/':
+				*str = append(*str, '/')
+			case 'b':
+				*str = append(*str, '\b')
+			case 'r':
+				*str = append(*str, '\r')
+			case 'f':
+				*str = append(*str, '\f')
+			default:
+				return fmt.Errorf("error: invalid escape sequence")
+			}
+		} else {
+			*str = append(*str, rune(next))
+		}
+
+		next, err = r.ReadByte()
+
+		if err != nil {
+			return err
+		}
+	}
+
+	return err
+}
+
 func readKey(r *bufio.Reader) (string, error) {
 	next, err := r.ReadByte()
 
@@ -55,14 +101,10 @@ func readKey(r *bufio.Reader) (string, error) {
 
 	next = ' '
 
-	for next != '"' {
-		key = append(key, rune(next))
+	err = handleEscaping(next, &key, r)
 
-		next, err = r.ReadByte()
-
-		if err != nil {
-			return "", err
-		}
+	if err != nil {
+		return "", err
 	}
 
 	key = key[1:]
@@ -151,14 +193,10 @@ func parseString(r *bufio.Reader) (string, error) {
 		return "", err
 	}
 
-	for next != '"' {
-		str = append(str, rune(next))
+	err = handleEscaping(next, &str, r)
 
-		next, err = r.ReadByte()
-
-		if err != nil {
-			return "", err
-		}
+	if err != nil {
+		return "", err
 	}
 
 	return string(str), err

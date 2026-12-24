@@ -1,5 +1,11 @@
 package JSON_parser
 
+import (
+	"fmt"
+	"io"
+	"strings"
+)
+
 type Kind uint8
 
 const (
@@ -153,4 +159,89 @@ func (j *JSONNode) GetContent[T any]() (T, error) {
 		return zero, incompatibleKindErr{}
 	}
 	return value, nil
+}
+
+func (j *JSONNode) PrintPreorder(w io.Writer) error {
+	if j == nil {
+		return emptyErr{}
+	}
+
+	return printNodePreorder(w, j, 0)
+}
+
+func printNodePreorder(w io.Writer, node *JSONNode, depth int) error {
+	for current := node; current != nil; current = current.rightSibling {
+		indent := strings.Repeat("  ", depth)
+		if current.key != "" {
+			if _, err := fmt.Fprintf(w, "%s%s: ", indent, current.key); err != nil {
+				return err
+			}
+		} else if _, err := fmt.Fprint(w, indent); err != nil {
+			return err
+		}
+
+		switch current.kind {
+		case object:
+			if _, err := fmt.Fprintln(w, "object"); err != nil {
+				return err
+			}
+			if err := printNodePreorder(w, current.leftChild, depth+1); err != nil {
+				return err
+			}
+		case array:
+			if _, err := fmt.Fprintln(w, "array"); err != nil {
+				return err
+			}
+			if err := printArrayPreorder(w, current.array, depth+1); err != nil {
+				return err
+			}
+		case number:
+			if _, err := fmt.Fprintln(w, current.num); err != nil {
+				return err
+			}
+		case boolean:
+			if _, err := fmt.Fprintln(w, current.boolean); err != nil {
+				return err
+			}
+		case str:
+			if _, err := fmt.Fprintln(w, current.str); err != nil {
+				return err
+			}
+		default:
+			return incompatibleKindErr{}
+		}
+	}
+
+	return nil
+}
+
+func printArrayPreorder(w io.Writer, values []any, depth int) error {
+	indent := strings.Repeat("  ", depth)
+	for _, value := range values {
+		switch item := value.(type) {
+		case *JSONNode:
+			if err := printNodePreorder(w, item, depth); err != nil {
+				return err
+			}
+		case []any:
+			if _, err := fmt.Fprintf(w, "%sarray\n", indent); err != nil {
+				return err
+			}
+			if err := printArrayPreorder(w, item, depth+1); err != nil {
+				return err
+			}
+		case string:
+			if _, err := fmt.Fprintf(w, "%s- %s\n", indent, item); err != nil {
+				return err
+			}
+		case float64, bool:
+			if _, err := fmt.Fprintf(w, "%s- %v\n", indent, item); err != nil {
+				return err
+			}
+		default:
+			return incompatibleKindErr{}
+		}
+	}
+
+	return nil
 }
